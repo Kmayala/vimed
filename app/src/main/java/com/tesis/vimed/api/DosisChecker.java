@@ -53,7 +53,8 @@ public final class DosisChecker {
         public final String dosisHabitual;
 
         /**
-         * True si este aviso salió de mirar el peso o la edad.
+         * True si este aviso salió de mirar el total diario (el peso, la
+         * edad o el techo del medicamento) y no la dosis de una toma.
          *
          * Lo necesita la pantalla de carga: el aviso común ya se mostró en
          * el paso de la dosis, pero el del peso recién se puede calcular al
@@ -126,7 +127,9 @@ public final class DosisChecker {
         Aviso base = revisar(referencia, dosis, unidad, paraOtraPersona);
         if (base.hayAlgoQueDecir()) return base;
 
-        if (referencia == null || perfil == null || dosis <= 0) return SIN_AVISO;
+        // perfil puede venir null y aun así hay algo que revisar: el techo
+        // diario no depende del peso ni de la edad.
+        if (referencia == null || dosis <= 0) return SIN_AVISO;
 
         Aviso porPeso = revisarDosisDiaria(referencia, dosis, unidad, perfil,
             tomasPorDia, paraOtraPersona);
@@ -147,9 +150,18 @@ public final class DosisChecker {
     private static Aviso revisarDosisDiaria(CatalogoMedicamento ref, float dosis,
                                             String unidad, PerfilClinico perfil,
                                             int tomasPorDia, boolean paraOtraPersona) {
-        if (!ref.tieneReferenciaPorPeso()) return SIN_AVISO;
-        if (!perfil.tienePeso()) return SIN_AVISO;
         if (tomasPorDia <= 0) return SIN_AVISO;
+
+        // Sin rango por kilo todavía se puede hacer algo, y para este
+        // catálogo es lo único que se puede hacer: comparar el total
+        // diario contra el techo máximo del medicamento. Ver el comentario
+        // largo en revisarTechoDiario sobre por qué el mg/kg no aplica acá.
+        if (!ref.tieneReferenciaPorPeso()) {
+            return revisarTechoDiario(ref, dosis, unidad, tomasPorDia, paraOtraPersona);
+        }
+        if (perfil == null || !perfil.tienePeso()) {
+            return revisarTechoDiario(ref, dosis, unidad, tomasPorDia, paraOtraPersona);
+        }
 
         // El rango del catálogo está en mg/kg. Comparar contra ml o UI no
         // significaría nada.
@@ -215,12 +227,72 @@ public final class DosisChecker {
     }
 
     /**
+     * Compara el total diario contra el techo máximo del medicamento.
+     *
+     * POR QUÉ ESTO EXISTE, SI YA ESTABA EL CHEQUEO POR PESO. El rango en
+     * mg por kilo es la forma de dosificar en pediatría. En adultos casi
+     * todo se indica en dosis fijas: nadie receta enalapril por kilo. El
+     * catálogo de Vimed es de medicamentos de adulto mayor, así que la
+     * columna mg/kg iba a quedar vacía para los 38, y con ella vacía el
+     * chequeo por perfil no se disparaba nunca. Quedaba una función
+     * escrita, probada y muerta.
+     *
+     * Lo que sí está definido para un adulto, y figura en la ficha técnica
+     * de cada producto, es el techo diario: 4000 mg de paracetamol, 2400
+     * de ibuprofeno, 40 de enalapril. Ese número no depende del peso, y
+     * compararlo contra el total que cargó la persona atrapa el caso real:
+     * la frecuencia de más. 500 mg de paracetamol está perfecto; 500 mg
+     * cada 4 horas son 3000, y cada 2 horas son 6000, que es daño
+     * hepático. La dosis por toma no tiene nada de raro en ninguno de los
+     * tres casos, así que el chequeo contra la dosis habitual los deja
+     * pasar a todos.
+     *
+     * Sigue sin ser una indicación: el techo es el máximo de ficha
+     * técnica, no lo que le corresponde a esta persona.
+     */
+    private static Aviso revisarTechoDiario(CatalogoMedicamento ref, float dosis,
+                                            String unidad, int tomasPorDia,
+                                            boolean paraOtraPersona) {
+        float tope = ref.getDosisMaxDia();
+        if (tope <= 0) return SIN_AVISO;
+
+        // El techo está expresado en la unidad del catálogo. Si la persona
+        // cargó otra, los números no son comparables y del desajuste de
+        // unidad ya avisó el chequeo de siempre.
+        String unidadRef = ref.getUnidad();
+        if (!mismaUnidad(unidad, unidadRef)) return SIN_AVISO;
+        if (unidadRef == null || unidadRef.trim().isEmpty()) return SIN_AVISO;
+
+        float diaria = dosis * tomasPorDia;
+        if (diaria <= tope) return SIN_AVISO;
+
+        // Pasarse del techo al doble o más no es una indicación agresiva:
+        // es casi con seguridad una frecuencia mal cargada. Por eso el
+        // umbral acá es 2 y no el 5 del chequeo contra la dosis habitual,
+        // donde el número de referencia es mucho más blando.
+        boolean grave = diaria / tope >= FACTOR_REVISAR;
+
+        String nombre = ref.getNombreComercial() != null
+            ? ref.getNombreComercial() : "este medicamento";
+
+        return new Aviso(grave ? Nivel.ALTO : Nivel.REVISAR,
+            "Con " + formatear(dosis) + " " + unidadRef + " " + vecesAlDia(tomasPorDia)
+                + (paraOtraPersona ? " estaría tomando " : " estarías tomando ")
+                + formatear(diaria) + " " + unidadRef + " por día. El máximo habitual de "
+                + nombre + " es " + formatear(tope) + " " + unidadRef + " por día. Revisalo con "
+                + suMedico(paraOtraPersona)
+                + (grave ? " antes de tomarlo." : "."),
+            formatear(tope) + " " + unidadRef + " por día", true);
+    }
+
+    /**
      * Aviso de adulto mayor. No propone una dosis nueva: cuánto se reduce
      * depende de la función renal de cada persona, y la app no la conoce.
      * Lo único que puede hacer es marcar que este medicamento es de los que
      * conviene conversar.
      */
     private static Aviso revisarEdad(CatalogoMedicamento ref, PerfilClinico perfil, boolean paraOtraPersona) {
+        if (perfil == null) return SIN_AVISO;
         if (!ref.isAjustarEnMayores() || !perfil.esAdultoMayor()) return SIN_AVISO;
 
         String nota = ref.getNotaMayores();

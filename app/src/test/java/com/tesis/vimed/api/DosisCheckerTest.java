@@ -291,6 +291,97 @@ public class DosisCheckerTest {
             DosisChecker.revisar(jarabe, 10f, "ml", DE_70_KG, 3).nivel);
     }
 
+    // ══════════════ Techo diario, sin rango por peso ══════════════
+
+    //
+    // Es el único chequeo del perfil que de verdad se dispara con este
+    // catálogo: ninguno de los 38 medicamentos se dosifica por kilo,
+    // así que mg/kg queda NULL en todos y la cuenta por peso nunca
+    // llega a correr en producción. El techo diario sí.
+    //
+
+    /** Paracetamol de verdad: 500 mg por comprimido, 4000 mg de techo. */
+    private static CatalogoMedicamento conTechoDiario() {
+        CatalogoMedicamento m = entrada(10, "Paracetamol 500", "paracetamol", 500f, "mg");
+        m.setDosisMaxDia(4000f);
+        return m;
+    }
+
+    @Test
+    public void noAvisaCuandoElTotalDiarioEstaDentroDelTecho() {
+        // 500 mg cada 6 horas = 2000 por día. Es lo normal.
+        assertEquals(DosisChecker.Nivel.NINGUNO,
+            DosisChecker.revisar(conTechoDiario(), 500f, "mg", DE_70_KG, 4).nivel);
+    }
+
+    @Test
+    public void noAvisaJustoEnElTecho() {
+        // 500 × 8 = 4000 clavado. El borde no avisa.
+        assertEquals(DosisChecker.Nivel.NINGUNO,
+            DosisChecker.revisar(conTechoDiario(), 500f, "mg", DE_70_KG, 8).nivel);
+    }
+
+    @Test
+    public void avisaCuandoLaFrecuenciaPasaElTecho() {
+        // 500 × 9 = 4500. La dosis por toma es intachable: este caso solo
+        // se atrapa mirando el total del día.
+        DosisChecker.Aviso a = DosisChecker.revisar(conTechoDiario(), 500f, "mg", DE_70_KG, 9);
+        assertEquals(DosisChecker.Nivel.REVISAR, a.nivel);
+        assertTrue(a.usaPerfil);
+        assertTrue(a.texto.contains("4500"));
+        assertTrue(a.texto.contains("4000"));
+    }
+
+    @Test
+    public void elDobleDelTechoEsAvisoFuerte() {
+        // 500 mg cada hora y media: 8000 por día. Eso no lo indicó nadie.
+        assertEquals(DosisChecker.Nivel.ALTO,
+            DosisChecker.revisar(conTechoDiario(), 500f, "mg", DE_70_KG, 16).nivel);
+    }
+
+    @Test
+    public void elTechoNoNecesitaPeso() {
+        // El techo no depende del peso: tiene que avisar igual con el
+        // perfil vacío, que es como está la mayoría de las cuentas.
+        assertEquals(DosisChecker.Nivel.REVISAR,
+            DosisChecker.revisar(conTechoDiario(), 500f, "mg", PerfilClinico.vacio(), 9).nivel);
+    }
+
+    @Test
+    public void elTechoNoNecesitaPerfilEnAbsoluto() {
+        assertEquals(DosisChecker.Nivel.REVISAR,
+            DosisChecker.revisar(conTechoDiario(), 500f, "mg", null, 9).nivel);
+    }
+
+    @Test
+    public void sinTechoCargadoNoDiceNada() {
+        // Los siete que quedan en NULL a propósito (warfarina, insulina,
+        // levotiroxina…) no tienen que generar ningún aviso de total.
+        CatalogoMedicamento sinTecho = entrada(11, "Warfarina 5", "warfarina", 5f, "mg");
+        assertEquals(DosisChecker.Nivel.NINGUNO,
+            DosisChecker.revisar(sinTecho, 5f, "mg", DE_70_KG, 20).nivel);
+    }
+
+    @Test
+    public void elTechoRespetaLaUnidadDelCatalogo() {
+        // Inhalador en mcg: 100 mcg × 10 = 1000, con techo de 800.
+        CatalogoMedicamento inhalador = entrada(12, "Salbutamol Inh", "salbutamol", 100f, "mcg");
+        inhalador.setDosisMaxDia(800f);
+        DosisChecker.Aviso a = DosisChecker.revisar(inhalador, 100f, "mcg", DE_70_KG, 10);
+        assertEquals(DosisChecker.Nivel.REVISAR, a.nivel);
+        assertTrue(a.texto.contains("mcg"));
+    }
+
+    @Test
+    public void elChequeoDeSiempreManda() {
+        // 5000 mg de paracetamol en una toma: diez veces la habitual Y por
+        // encima del techo. Tiene que ganar el del cero de más, que es más
+        // concreto, y mostrarse UN solo aviso.
+        DosisChecker.Aviso a = DosisChecker.revisar(conTechoDiario(), 5000f, "mg", DE_70_KG, 1);
+        assertEquals(DosisChecker.Nivel.ALTO, a.nivel);
+        assertTrue(a.texto.contains("cero"));
+    }
+
     // ═══ Helpers ═══════════════════════════════════════════════
 
     private static CatalogoMedicamento entrada(int id, String comercial,
