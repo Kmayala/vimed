@@ -300,6 +300,25 @@ public class OpenAIClient {
         if (m.contains("RESPUESTA_CORTADA")) {
             return "El asistente se quedó sin espacio para responder. Probá de nuevo.";
         }
+        // Un modelo se da de baja con aviso previo y fecha, pero el aviso le
+        // llega por correo a quien administra la cuenta, no a la app. El día
+        // que vence, Vita deja de contestar de un momento a otro sin que haya
+        // cambiado nada acá. Pasó con gpt-5-nano. Dicho con el nombre del
+        // modelo, se arregla cambiando una línea; dicho como "no se pudo
+        // conectar", se buscan horas en el lugar equivocado.
+        if (m.contains("model_not_found") || m.contains("has been deprecated")) {
+            return "El modelo del asistente ya no está disponible. Hay que actualizarlo en la app.";
+        }
+        if (m.contains("HTTP 403")) {
+            return "La clave del asistente no tiene permiso para este modelo.";
+        }
+        // El resto son errores que no sabemos nombrar. Se muestra el código
+        // igual: con un número se puede buscar, sin nada no se puede.
+        java.util.regex.Matcher httpM =
+            java.util.regex.Pattern.compile("HTTP (\\d{3})").matcher(m);
+        if (httpM.find()) {
+            return "El asistente respondió con un error (" + httpM.group(1) + ").";
+        }
         return "No se pudo conectar con el asistente.";
     }
 

@@ -57,7 +57,7 @@ def openAiKey = limpiar(localProps.getProperty('OPENAI_API_KEY')
 // correr las mismas preguntas contra varios y comparar cuál respeta el
 // límite de no dar indicaciones médicas.
 def openAiModelo = (localProps.getProperty('OPENAI_MODELO')
-    ?: System.getenv('OPENAI_MODELO') ?: 'gpt-5-nano').trim()
+    ?: System.getenv('OPENAI_MODELO') ?: 'gpt-5.4-nano').trim()
 
 if (supabaseUrl.isEmpty() || supabaseAnonKey.isEmpty()) {
     logger.warn('⚠ SUPABASE_URL / SUPABASE_ANON_KEY vacías: ' +
