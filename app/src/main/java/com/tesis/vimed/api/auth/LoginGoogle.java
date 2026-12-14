@@ -10,7 +10,7 @@ import androidx.credentials.GetCredentialRequest;
 import androidx.credentials.GetCredentialResponse;
 import androidx.credentials.exceptions.GetCredentialException;
 
-import com.google.android.libraries.identity.googleid.GetGoogleIdOption;
+import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption;
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential;
 import com.tesis.vimed.BuildConfig;
 
@@ -59,12 +59,32 @@ public final class LoginGoogle {
             return;
         }
 
-        GetGoogleIdOption opcion = new GetGoogleIdOption.Builder()
-            // false: muestra TODAS las cuentas del celular, no solo las que
-            // ya usaron esta app. En el primer login no hay ninguna
-            // "autorizada", así que con true la hoja saldría vacía.
-            .setFilterByAuthorizedAccounts(false)
-            .setServerClientId(BuildConfig.GOOGLE_WEB_CLIENT_ID)
+        // POR QUÉ GetSignInWithGoogleOption Y NO GetGoogleIdOption.
+        //
+        // GetGoogleIdOption le pide al sistema la hoja con todas las
+        // credenciales disponibles. Para armarla, Play Services mete en un
+        // solo paquete TODO lo que tiene guardado el gestor de contraseñas
+        // —contraseñas y claves de acceso incluidas— y se lo pasa a la
+        // actividad que la dibuja. Android limita el tamaño de lo que se
+        // puede pasar entre procesos, y en un teléfono con muchas
+        // contraseñas guardadas ese paquete se pasa del límite:
+        //
+        //     !!! FAILED BINDER TRANSACTION !!! (parcel size = 544720)
+        //     Second failure launching CredentialChooserActivity, giving up
+        //
+        // La hoja no llega a abrirse, nadie llama al callback, y el botón
+        // queda colgado hasta el tope de 30 segundos de más abajo. No hay
+        // error de credenciales: hay silencio. Y como el gestor se va
+        // llenando con el uso, esto aparece de un día para el otro en un
+        // teléfono donde venía andando, sin que nadie toque nada.
+        //
+        // GetSignInWithGoogleOption pide solo el flujo de "Acceder con
+        // Google": abre su propia pantalla, no la hoja de credenciales
+        // surtidas, y no arrastra las contraseñas guardadas. Devuelve el
+        // mismo GoogleIdTokenCredential, así que de acá para abajo no
+        // cambia nada.
+        GetSignInWithGoogleOption opcion = new GetSignInWithGoogleOption
+            .Builder(BuildConfig.GOOGLE_WEB_CLIENT_ID)
             .setNonce(nonceHasheado)
             .build();
 
