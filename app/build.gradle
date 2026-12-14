@@ -108,13 +108,20 @@ android {
 
         // No es secreto: identifica al proyecto, no autoriza nada por sí
         // solo. Google valida además el paquete y la huella de la firma.
-        // Proyecto vimed-inicio. El anterior (vimed-6107a) quedó inservible:
-        // su pantalla de consentimiento está en modo Prueba y no se puede
-        // publicar, porque Google exige que la página principal esté en un
-        // dominio propio y vimed-6107a.web.app figura a nombre de Google.
-        // En modo Prueba el consentimiento de cada usuario vence a los 7
-        // días, así que esto hay que rehacerlo si vuelve a caducar.
-        buildConfigField "String", "GOOGLE_WEB_CLIENT_ID", "\"40320963660-gmmsnkb7gtp4v8apglilcbv5b2ljfgsk.apps.googleusercontent.com\""
+        // Proyecto vimed-6107a, que es el de Firebase.
+        //
+        // Hubo un intento de mudar esto a un proyecto nuevo de Google Cloud
+        // (vimed-inicio) y se revirtió. El cliente nuevo quedó bien armado
+        // —tipo Android, paquete correcto, la misma huella SHA-1— y aun así
+        // el pedido de credencial se iba y no volvía nunca.
+        //
+        // La diferencia que queda en pie es que el cliente de acá lo creó
+        // Firebase solo, al cargarle la huella al proyecto, y el otro se
+        // creó a mano en una consola de Cloud sin Firebase detrás. Con esta
+        // configuración el login anduvo meses para gente que nunca estuvo
+        // cargada como usuaria de prueba, que es algo que el modo Prueba no
+        // debería permitir. Algo hace Firebase que no está documentado acá.
+        buildConfigField "String", "GOOGLE_WEB_CLIENT_ID", "\"131576549722-130uhd6v0208a9009h34c6ddknr6sfvd.apps.googleusercontent.com\""
 
         buildConfigField "String", "OPENAI_API_KEY",   "\"${openAiKey}\""
         buildConfigField "String", "OPENAI_MODELO",    "\"${openAiModelo}\""
