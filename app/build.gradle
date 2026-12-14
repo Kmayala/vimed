@@ -108,7 +108,13 @@ android {
 
         // No es secreto: identifica al proyecto, no autoriza nada por sí
         // solo. Google valida además el paquete y la huella de la firma.
-        buildConfigField "String", "GOOGLE_WEB_CLIENT_ID", "\"131576549722-130uhd6v0208a9009h34c6ddknr6sfvd.apps.googleusercontent.com\""
+        // Proyecto vimed-inicio. El anterior (vimed-6107a) quedó inservible:
+        // su pantalla de consentimiento está en modo Prueba y no se puede
+        // publicar, porque Google exige que la página principal esté en un
+        // dominio propio y vimed-6107a.web.app figura a nombre de Google.
+        // En modo Prueba el consentimiento de cada usuario vence a los 7
+        // días, así que esto hay que rehacerlo si vuelve a caducar.
+        buildConfigField "String", "GOOGLE_WEB_CLIENT_ID", "\"40320963660-gmmsnkb7gtp4v8apglilcbv5b2ljfgsk.apps.googleusercontent.com\""
 
         buildConfigField "String", "OPENAI_API_KEY",   "\"${openAiKey}\""
         buildConfigField "String", "OPENAI_MODELO",    "\"${openAiModelo}\""
