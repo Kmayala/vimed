@@ -44,6 +44,9 @@ public final class PushManager {
     /** Nombre de la función desplegada en Supabase. */
     private static final String EDGE_FUNCTION = "notificar-cuidador";
 
+    /** La del camino inverso: del cuidador al adulto mayor. */
+    private static final String EDGE_FUNCTION_ADULTO = "notificar-adulto";
+
     private static final MediaType JSON = MediaType.parse("application/json");
     private static final ExecutorService POOL = Executors.newSingleThreadExecutor();
     private static final OkHttpClient HTTP = new OkHttpClient();
@@ -150,6 +153,54 @@ public final class PushManager {
     }
 
     /** Escapa un texto para meterlo en el JSON a mano. */
+    /**
+     * Despierta el telefono del adulto mayor para que se ponga al dia.
+     *
+     * Lo llama el CUIDADOR cuando carga algo en nombre del adulto. Hace
+     * falta porque AlarmManager es local a un telefono: desde el suyo no
+     * puede agendar una alarma en el del adulto. Este aviso llega
+     * silencioso —no muestra nada— y la app del otro lado relee sus
+     * medicamentos y agenda lo que falte, en el momento.
+     *
+     * Sin esto habia que esperar a la puesta al dia, que corre cada hora,
+     * o a que el adulto abriera la app. Si la hora de la toma caia en el
+     * medio, esa alarma no llegaba a programarse y no sonaba.
+     *
+     * El servidor decide a quien despertar a partir del JWT: solo a los
+     * adultos que ACEPTARON a este cuidador. El id que va en el cuerpo
+     * acota el envio, nunca lo amplia.
+     */
+    public static void despertarAlAdulto(Context ctx, int idAdulto) {
+        final Context appCtx = ctx.getApplicationContext();
+
+        POOL.execute(() -> {
+            String jwt = com.tesis.vimed.api.auth.TokenManager.tokenValido(appCtx);
+            if (jwt == null) return;   // sin sesion no hay a quien avisar
+
+            String base = BuildConfig.SUPABASE_URL;
+            if (base.endsWith("/")) base = base.substring(0, base.length() - 1);
+
+            String cuerpo = "{\"id_adulto\":" + idAdulto + "}";
+
+            Request req = new Request.Builder()
+                .url(base + "/functions/v1/" + EDGE_FUNCTION_ADULTO)
+                .addHeader("Authorization", "Bearer " + jwt)
+                .addHeader("apikey", BuildConfig.SUPABASE_ANON_KEY)
+                .post(RequestBody.create(cuerpo, JSON))
+                .build();
+
+            try (Response r = HTTP.newCall(req).execute()) {
+                if (!r.isSuccessful()) {
+                    Log.w(TAG, "notificar-adulto respondió " + r.code());
+                }
+            } catch (Exception e) {
+                // Que no llegue no rompe nada: el telefono del adulto se
+                // pone al dia igual en la proxima pasada, o al abrir la app.
+                Log.w(TAG, "No se pudo despertar al adulto: " + e.getMessage());
+            }
+        });
+    }
+
     private static String jsonString(String s) {
         if (s == null) return "\"\"";
         StringBuilder sb = new StringBuilder("\"");

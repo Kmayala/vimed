@@ -43,6 +43,20 @@ public class VimedFcmService extends FirebaseMessagingService {
         super.onMessageReceived(message);
 
         Map<String, String> datos = message.getData();
+
+        // Aviso silencioso del cuidador: no se muestra NADA en pantalla.
+        // Solo se vuelven a leer los medicamentos para agendar lo que haya
+        // cargado desde su telefono. Mostrarle algo al adulto mayor cada
+        // vez que su familia le carga un remedio seria ruido.
+        //
+        // Se hace en este mismo hilo —onMessageReceived ya corre fuera del
+        // principal— para que el trabajo termine antes de que el sistema
+        // pueda dar por cerrado el servicio.
+        if ("sync".equals(datos.get("tipo"))) {
+            AlarmaSync.sincronizarAhora(this);
+            return;
+        }
+
         String titulo  = datos.get("titulo");
         String mensaje = datos.get("mensaje");
 

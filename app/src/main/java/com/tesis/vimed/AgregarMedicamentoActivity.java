@@ -1283,13 +1283,19 @@ public class AgregarMedicamentoActivity extends AppCompatActivity {
                     @Override
                     public void onOk(Horario horCreado) {
                         // La alarma se programa solo si el medicamento es para
-                        // MÍ. Si lo carga el cuidador, la agenda el celular del
-                        // adulto vía AlarmaSync la próxima vez que abra la app.
+                        // MÍ: este teléfono no puede agendar nada en el de otra
+                        // persona.
                         if (idUsuarioDestino <= 0) {
                             NotificationHelper.programarAlarmas(
                                 AgregarMedicamentoActivity.this,
                                 creado.getId(), horCreado.getId(),
                                 horaInicio, intervaloHoras, diasSemana);
+                        } else {
+                            // Lo cargó el cuidador. Se despierta el teléfono del
+                            // adulto para que agende la alarma AHORA, en vez de
+                            // esperar a la puesta al día o a que abra la app.
+                            com.tesis.vimed.api.PushManager.despertarAlAdulto(
+                                AgregarMedicamentoActivity.this, idUsuarioDestino);
                         }
 
                         Toast.makeText(AgregarMedicamentoActivity.this,
