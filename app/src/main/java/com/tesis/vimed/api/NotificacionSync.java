@@ -54,8 +54,30 @@ public final class NotificacionSync {
 
     public static void registrar(Context ctx, String tipo, String mensaje,
                                  Integer idRegistroToma, boolean pushAlCuidador) {
+        registrarPara(ctx, -1, tipo, mensaje, idRegistroToma, pushAlCuidador);
+    }
+
+    /**
+     * Igual que registrar(), pero para un aviso que le pertenece a OTRA
+     * persona: el cuidador cargando el medicamento del adulto mayor.
+     *
+     * Sin esto el aviso quedaba siempre en el historial de quien lo
+     * generaba. Si el cuidador agregaba un medicamento con interaccion,
+     * la advertencia le llegaba a el y el adulto mayor nunca se enteraba,
+     * que es justo al reves de lo que hace falta.
+     *
+     * El push no cambia: sigue saliendo solo cuando el evento lo genera
+     * el adulto mayor. Un cuidador no se avisa a si mismo, y avisarle a
+     * LOS SUYOS seria mandar el aviso a las personas equivocadas.
+     *
+     * @param idDestinatario id en Supabase del dueño del aviso.
+     *                       0 o menos usa el del usuario logueado.
+     */
+    public static void registrarPara(Context ctx, int idDestinatario, String tipo,
+                                     String mensaje, Integer idRegistroToma,
+                                     boolean pushAlCuidador) {
         SessionManager ses = new SessionManager(ctx);
-        int idDestinatario = ses.getSupabaseIdUsuario();
+        if (idDestinatario <= 0) idDestinatario = ses.getSupabaseIdUsuario();
 
         // Sin perfil sincronizado en la nube no hay FK válida — salimos.
         if (idDestinatario == -1) return;

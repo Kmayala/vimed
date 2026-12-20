@@ -32,7 +32,20 @@ public final class AlarmaSync {
     /** Corre en segundo plano; no bloquea la pantalla. */
     public static void sincronizar(Context context) {
         final Context appCtx = context.getApplicationContext();
-        POOL.execute(() -> {
+        POOL.execute(() -> sincronizarAhora(appCtx));
+    }
+
+    /**
+     * El mismo trabajo, pero en el hilo que llama.
+     *
+     * La usa AlarmaReceiver, que ya corre en un hilo de fondo dentro de
+     * goAsync(). Si ahi delegaramos al POOL, el receiver daria por
+     * terminado su trabajo enseguida y Android podria matar el proceso
+     * antes de que la sincronizacion llegue a programar nada.
+     */
+    public static void sincronizarAhora(Context context) {
+        final Context appCtx = context.getApplicationContext();
+        {
             try {
                 List<Medicamento> meds = VimedRepo.listarMedicamentosSync(appCtx);
 
@@ -60,8 +73,8 @@ public final class AlarmaSync {
                     RecordatorioCita.programar(appCtx, c);
                 }
             } catch (Exception ignored) {
-                // Sin red o sesión vencida: lo reintenta el próximo onResume.
+                // Sin red o sesión vencida: lo reintenta la próxima pasada.
             }
-        });
+        }
     }
 }

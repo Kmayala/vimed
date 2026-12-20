@@ -59,6 +59,7 @@ public class NotificationHelper {
     public static final String ACTION_FIRE    = "com.tesis.vimed.FIRE";      // dispara la alarma
     public static final String ACTION_CONFIRM = "com.tesis.vimed.CONFIRM";   // botón "Confirmar toma"
     public static final String ACTION_SNOOZE  = "com.tesis.vimed.SNOOZE";    // botón "Posponer 15 min"
+    public static final String ACTION_SYNC    = "com.tesis.vimed.SYNC";      // puesta al día de alarmas
 
     /** Máscara de días del horario, para poder reagendar sin consultar. */
     public static final String EXTRA_DIAS = "extra_dias_semana";
@@ -597,6 +598,40 @@ public class NotificationHelper {
 
     private static int requestCodeFor(int idMedicamento, int indice) {
         return idMedicamento * 100 + indice;
+    }
+
+    /** Code propio, fuera del rango que genera requestCodeFor. */
+    private static final int RC_SYNC = 9_000_000;
+
+    /**
+     * Deja programada una puesta al dia periodica de las alarmas.
+     *
+     * Hace falta porque AlarmManager es local a un telefono: nadie puede
+     * agendar una alarma en el celular de otra persona. Si el cuidador
+     * carga un medicamento desde el suyo, el del adulto mayor solo se
+     * enteraba al abrir la app o al reiniciar el telefono. Si la hora de
+     * la toma caia en el medio, esa alarma nunca se habia programado y
+     * simplemente no sonaba.
+     *
+     * Es INEXACTA a proposito. No es un recordatorio: es una puesta al
+     * dia. Android la agrupa con otras tareas del sistema y la difiere
+     * mientras el telefono duerme, que es exactamente lo que conviene
+     * para algo que corre todo el dia en segundo plano. Pedir precision
+     * acá gastaria bateria sin ganar nada.
+     */
+    public static void programarSyncPeriodico(Context ctx) {
+        AlarmManager am = (AlarmManager) ctx.getSystemService(Context.ALARM_SERVICE);
+        if (am == null) return;
+
+        Intent intent = new Intent(ctx, AlarmaReceiver.class);
+        intent.setAction(ACTION_SYNC);
+
+        PendingIntent pi = PendingIntent.getBroadcast(ctx, RC_SYNC, intent,
+            PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+
+        am.setInexactRepeating(AlarmManager.RTC_WAKEUP,
+            System.currentTimeMillis() + AlarmManager.INTERVAL_HOUR,
+            AlarmManager.INTERVAL_HOUR, pi);
     }
 
     public static int idNotifPara(int idMedicamento, int indice) {

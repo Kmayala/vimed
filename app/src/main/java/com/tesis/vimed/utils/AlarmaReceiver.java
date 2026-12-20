@@ -85,6 +85,11 @@ public class AlarmaReceiver extends BroadcastReceiver {
                     case RecordatorioCita.ACTION_CITA:
                         onCita(appCtx, idCita, antelacion, citaTitulo, citaTexto);
                         break;
+                    // Puesta al dia: levanta lo que haya cargado el cuidador
+                    // desde su telefono sin que el adulto mayor abra la app.
+                    case NotificationHelper.ACTION_SYNC:
+                        AlarmaSync.sincronizarAhora(appCtx);
+                        break;
                     case Intent.ACTION_BOOT_COMPLETED:
                     case Intent.ACTION_LOCKED_BOOT_COMPLETED:
                     // Actualizar la app cancela sus alarmas igual que
@@ -348,5 +353,9 @@ public class AlarmaReceiver extends BroadcastReceiver {
         for (CitaMedica c : VimedRepo.listarCitasSync(ctx)) {
             RecordatorioCita.programar(ctx, c);
         }
+
+        // La repetitiva de puesta al dia tambien se cancela al apagar el
+        // telefono o al actualizar la app, asi que se vuelve a dejar.
+        NotificationHelper.programarSyncPeriodico(ctx);
     }
 }

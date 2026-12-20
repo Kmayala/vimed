@@ -1187,9 +1187,12 @@ public class AgregarMedicamentoActivity extends AppCompatActivity {
 
         // Espejar el aviso en la nube para que el familiar lo vea
         if (alto > 0 || medio > 0) {
-            com.tesis.vimed.api.NotificacionSync.registrar(this,
+            // Al destinatario, no a quien lo carga: si el cuidador agrega
+            // un medicamento del adulto mayor, la advertencia tiene que
+            // quedar en el historial del adulto, no en el del cuidador.
+            com.tesis.vimed.api.NotificacionSync.registrarPara(this, idUsuarioDestino,
                 com.tesis.vimed.models.Notificacion.TIPO_INTERACCION,
-                titulo + " al agregar " + nombre);
+                titulo + " al agregar " + nombre, null, true);
         }
 
         AlertDialog.Builder builder = new AlertDialog.Builder(this)

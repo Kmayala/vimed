@@ -32,6 +32,11 @@ public class VimedApp extends Application {
         // no alcanza con guardarlo una sola vez al registrarse.
         if (new SessionManager(this).isLoggedIn()) {
             com.tesis.vimed.api.PushManager.registrarToken(this);
+
+            // Puesta al dia periodica de las alarmas. Sin esto, lo que el
+            // cuidador carga desde su telefono recien se agenda cuando el
+            // adulto mayor abre la app.
+            com.tesis.vimed.utils.NotificationHelper.programarSyncPeriodico(this);
         }
     }
 }
