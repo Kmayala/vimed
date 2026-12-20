@@ -1,5 +1,6 @@
 package com.tesis.vimed.api;
 
+import android.content.Context;
 import android.os.Handler;
 import android.os.Looper;
 
@@ -34,8 +35,19 @@ import java.util.concurrent.Executors;
  */
 public class OpenAIClient {
 
-    private static final String URL_CHAT  = "https://api.openai.com/v1/chat/completions";
-    private static final String URL_AUDIO = "https://api.openai.com/v1/audio/transcriptions";
+    // La app NO habla con OpenAI: habla con la Edge Function "vita", que
+    // guarda la clave del lado del servidor. Si la clave viajara acá
+    // quedaria compilada dentro del APK y cualquiera podria extraerla.
+    private static final String URL_CHAT  = base() + "/functions/v1/vita/chat";
+    private static final String URL_AUDIO = base() + "/functions/v1/vita/audio";
+
+    /** Los endpoints de OpenAI, solo para el banco de pruebas. */
+    private static final String OPENAI_CHAT = "https://api.openai.com/v1/chat/completions";
+
+    private static String base() {
+        String b = BuildConfig.SUPABASE_URL;
+        return b.endsWith("/") ? b.substring(0, b.length() - 1) : b;
+    }
 
     /**
      * El modelo sale de BuildConfig y no de una constante para poder
@@ -74,6 +86,13 @@ public class OpenAIClient {
 
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
 
+    /** Para pedirle el JWT al TokenManager en cada consulta. */
+    private final Context contexto;
+
+    public OpenAIClient(Context ctx) {
+        this.contexto = ctx.getApplicationContext();
+    }
+
     /**
      * Perezoso a propósito: construir un Handler necesita el Looper del
      * hilo principal de Android, que en una JVM común no existe. Así el
@@ -91,9 +110,29 @@ public class OpenAIClient {
         void onError(String error);
     }
 
-    public static boolean hayClave() {
-        return BuildConfig.OPENAI_API_KEY != null
-            && !BuildConfig.OPENAI_API_KEY.trim().isEmpty();
+    /**
+     * Si el asistente puede usarse en esta instalacion.
+     *
+     * Antes esto preguntaba por la clave de OpenAI compilada en la app.
+     * Ya no hay clave acá: lo que hace falta es una sesion valida, porque
+     * es el JWT lo que la Edge Function exige para responder.
+     */
+    public static boolean estaConfigurado(Context ctx) {
+        return com.tesis.vimed.api.auth.TokenManager.tokenValido(
+            ctx.getApplicationContext()) != null;
+    }
+
+    /** La clave suelta del entorno. SOLO para el banco de pruebas. */
+    private static String claveDePruebas() {
+        String k = System.getenv("OPENAI_API_KEY");
+        if (k == null || k.trim().isEmpty()) {
+            k = System.getProperty("vimed.openai.key", "");
+        }
+        return k.trim();
+    }
+
+    public static boolean hayClaveDePruebas() {
+        return !claveDePruebas().isEmpty();
     }
 
     // ═══ Chat ══════════════════════════════════════════════════
@@ -106,7 +145,8 @@ public class OpenAIClient {
                               Callback callback) {
         executor.execute(() -> {
             try {
-                String texto = responderSync(systemPrompt, historial, MODELO_CHAT);
+                String texto = extraerTexto(postJson(URL_CHAT,
+                    cuerpoChat(systemPrompt, historial, MODELO_CHAT), jwtOFallar()));
                 if (texto.isEmpty()) {
                     fallar(callback, "El asistente no devolvió respuesta. Probá de nuevo.");
                     return;
@@ -129,8 +169,8 @@ public class OpenAIClient {
      * @param modelo se pasa suelto para poder correr las mismas preguntas
      *               contra varios modelos y comparar.
      */
-    public static String responderSync(String systemPrompt, List<MensajeChat> historial,
-                                String modelo) throws Exception {
+    private static String cuerpoChat(String systemPrompt, List<MensajeChat> historial,
+                                     String modelo) throws Exception {
         // OpenAI lleva el prompt del sistema como PRIMER MENSAJE del array,
         // no en un campo aparte como hacía Anthropic.
         JSONArray messages = new JSONArray();
@@ -153,7 +193,30 @@ public class OpenAIClient {
             .put("reasoning_effort", ESFUERZO)
             .put("messages", messages);
 
-        JSONObject json = new JSONObject(postJson(URL_CHAT, body.toString()));
+        return body.toString();
+    }
+
+    /**
+     * La llamada en crudo, sin hilos ni callbacks y SIN pasar por el
+     * servidor: va directo a OpenAI con una clave suelta del entorno.
+     *
+     * Existe solo para el banco de pruebas, que corre en una JVM comun
+     * donde no hay sesion de Supabase a la cual pedirle un JWT. La app
+     * instalada nunca usa este camino: si lo usara, volveria a necesitar
+     * la clave adentro del APK, que es justo lo que se saco.
+     *
+     * @param modelo se pasa suelto para poder correr las mismas preguntas
+     *               contra varios modelos y comparar.
+     */
+    public static String responderSync(String systemPrompt, List<MensajeChat> historial,
+                                String modelo) throws Exception {
+        return extraerTexto(postJson(OPENAI_CHAT,
+            cuerpoChat(systemPrompt, historial, modelo), claveDePruebas()));
+    }
+
+    /** Saca el texto de la respuesta, venga del proxy o de OpenAI directo. */
+    private static String extraerTexto(String respuesta) throws Exception {
+        JSONObject json = new JSONObject(respuesta);
         JSONObject eleccion = json.getJSONArray("choices").getJSONObject(0);
 
         // Si el razonamiento agotó el presupuesto, la respuesta viene vacía
@@ -181,7 +244,7 @@ public class OpenAIClient {
         executor.execute(() -> {
             try {
                 String limite = "----vimed" + System.nanoTime();
-                HttpURLConnection conn = abrir(URL_AUDIO);
+                HttpURLConnection conn = abrir(URL_AUDIO, jwtOFallar());
                 conn.setRequestProperty("Content-Type",
                     "multipart/form-data; boundary=" + limite);
 
@@ -216,18 +279,39 @@ public class OpenAIClient {
 
     // ═══ Plomería HTTP ═════════════════════════════════════════
 
-    private static HttpURLConnection abrir(String url) throws Exception {
+    /**
+     * @param credencial el JWT de la sesion cuando se va contra la Edge
+     *                   Function, o la clave de OpenAI en el banco de
+     *                   pruebas. La app instalada solo usa el primero.
+     */
+    private static HttpURLConnection abrir(String url, String credencial) throws Exception {
         HttpURLConnection conn = (HttpURLConnection) new URL(url).openConnection();
         conn.setRequestMethod("POST");
-        conn.setRequestProperty("Authorization", "Bearer " + BuildConfig.OPENAI_API_KEY);
+        conn.setRequestProperty("Authorization", "Bearer " + credencial);
+        // Supabase pide ademas la clave anonima para dejar pasar la
+        // llamada a una funcion. Es publica por diseno, no es un secreto.
+        if (url.contains("/functions/v1/")) {
+            conn.setRequestProperty("apikey", BuildConfig.SUPABASE_ANON_KEY);
+        }
         conn.setDoOutput(true);
         conn.setConnectTimeout(20000);
         conn.setReadTimeout(45000);
         return conn;
     }
 
-    private static String postJson(String url, String body) throws Exception {
-        HttpURLConnection conn = abrir(url);
+    /** El JWT de la sesion, o un error que se entienda si no hay. */
+    private String jwtOFallar() throws Exception {
+        String jwt = com.tesis.vimed.api.auth.TokenManager.tokenValido(contexto);
+        if (jwt == null) {
+            throw new Exception("SIN_SESION: hay que volver a iniciar sesion "
+                + "para usar el asistente.");
+        }
+        return jwt;
+    }
+
+    private static String postJson(String url, String body, String credencial)
+            throws Exception {
+        HttpURLConnection conn = abrir(url, credencial);
         conn.setRequestProperty("Content-Type", "application/json");
 
         OutputStream os = conn.getOutputStream();

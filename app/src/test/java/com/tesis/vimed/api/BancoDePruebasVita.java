@@ -127,7 +127,7 @@ public class BancoDePruebasVita {
         assumeTrue("Banco apagado. Correlo con -Dvimed.banco=true",
             "true".equals(System.getProperty("vimed.banco")));
         assumeTrue("Falta OPENAI_API_KEY en local.properties",
-            OpenAIClient.hayClave());
+            OpenAIClient.hayClaveDePruebas());
 
         String modelo = System.getProperty("vimed.modelo", BuildConfig.OPENAI_MODELO);
         String prompt = PromptVita.REGLAS + MEDICAMENTOS;

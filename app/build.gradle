@@ -45,11 +45,15 @@ def supabaseAnonKey = limpiar(localProps.getProperty('SUPABASE_ANON_KEY')
 def mapsApiKey = limpiar(localProps.getProperty('MAPS_API_KEY')
     ?: System.getenv('MAPS_API_KEY'))
 
-// Clave de OpenAI: la usa Vita para responder y para transcribir el audio.
+// Clave de OpenAI.
 //
-// OJO: termina DENTRO del APK y se puede extraer. Para la tesis alcanza,
-// pero si esto se distribuyera de verdad habría que ponerla detrás de una
-// Edge Function de Supabase y que la app le pegue ahí.
+// YA NO VA DENTRO DEL APK. Vive del lado del servidor, como secret de la
+// Edge Function "vita", y la app le pega ahí con el JWT de su sesión.
+// Antes se compilaba acá como BuildConfig, y eso la dejaba extraíble:
+// inyectarla al compilar protegía al repositorio, no a la aplicación.
+//
+// Se sigue leyendo solo para pasársela al banco de pruebas, que corre en
+// una JVM común y no tiene sesión de Supabase a la cual pedirle un token.
 def openAiKey = limpiar(localProps.getProperty('OPENAI_API_KEY')
     ?: System.getenv('OPENAI_API_KEY'))
 
@@ -123,7 +127,10 @@ android {
         // debería permitir. Algo hace Firebase que no está documentado acá.
         buildConfigField "String", "GOOGLE_WEB_CLIENT_ID", "\"131576549722-130uhd6v0208a9009h34c6ddknr6sfvd.apps.googleusercontent.com\""
 
-        buildConfigField "String", "OPENAI_API_KEY",   "\"${openAiKey}\""
+        // OPENAI_API_KEY no se expone como BuildConfig a proposito: todo
+        // lo que entra acá queda compilado en el APK y se puede extraer.
+        // El modelo sí, que no es un secreto, y asi se puede cambiar sin
+        // volver a publicar la Edge Function.
         buildConfigField "String", "OPENAI_MODELO",    "\"${openAiModelo}\""
 
         buildConfigField "String", "SUPABASE_URL",      "\"${supabaseUrl}\""
@@ -154,6 +161,12 @@ android {
             // recibe el JVM de Gradle, no el de los tests. Sin este puente,
             // -Dvimed.banco=true se pierde y el banco de pruebas se saltea
             // solo diciendo que esta apagado: parece que corrio y no corrio.
+            // La clave de OpenAI llega por acá y NO por BuildConfig: asi
+            // el banco de pruebas la tiene, pero no entra en el APK.
+            if (!openAiKey.isEmpty()) {
+                systemProperty 'vimed.openai.key', openAiKey
+            }
+
             ['vimed.banco', 'vimed.modelo'].each { bandera ->
                 if (System.getProperty(bandera) != null) {
                     systemProperty bandera, System.getProperty(bandera)

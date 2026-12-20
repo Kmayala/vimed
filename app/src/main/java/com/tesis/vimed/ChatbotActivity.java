@@ -116,7 +116,7 @@ public class ChatbotActivity extends AppCompatActivity {
         sessionManager = new SessionManager(this);
         idUsuario = sessionManager.getIdUsuario();
         modo = ModoPaciente.de(this);
-        openAIClient = new OpenAIClient();
+        openAIClient = new OpenAIClient(this);
         chatDAO = new MensajeChatDAO(DatabaseHelper.getInstance(this));
 
         chatContainer = findViewById(R.id.chat_container);
@@ -287,14 +287,14 @@ public class ChatbotActivity extends AppCompatActivity {
             return;
         }
 
-        // Sin clave configurada no tiene sentido intentar: se falla con un
-        // mensaje que dice qué hacer, en vez de con un error de red que
-        // manda a revisar el wifi.
-        if (!OpenAIClient.hayClave()) {
+        // Sin sesión válida no tiene sentido intentar: la Edge Function que
+        // guarda la clave del asistente exige el JWT, así que se falla con un
+        // mensaje que dice qué hacer, en vez de con un error de red que manda
+        // a revisar el wifi.
+        if (!OpenAIClient.estaConfigurado(this)) {
             responderSinModelo(texto,
-                "Todavía no estoy configurada en esta instalación. Falta "
-                    + "cargar la clave del asistente en local.properties "
-                    + "(OPENAI_API_KEY) y volver a compilar.");
+                "Para que pueda responderte hace falta volver a iniciar "
+                    + "sesión. Cerrá la aplicación y entrá de nuevo.");
             return;
         }
 
