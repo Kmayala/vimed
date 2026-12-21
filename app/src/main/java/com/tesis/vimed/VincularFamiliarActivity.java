@@ -162,6 +162,29 @@ public class VincularFamiliarActivity extends AppCompatActivity {
                     return;
                 }
 
+                // Un vínculo es SIEMPRE entre un adulto mayor y un familiar.
+                // Sin este control, dos cuentas del mismo tipo se podían
+                // vincular entre sí, y la que quedaba del lado de familiar
+                // pasaba a ver la medicación de la otra sin serlo de nadie.
+                // La base también lo rechaza; acá es para que el mensaje se
+                // entienda en vez de llegar un error del servidor.
+                boolean otroEsCuidador = "familiar".equals(otro.getRol());
+                if (soyElCuidador == otroEsCuidador) {
+                    new AlertDialog.Builder(VincularFamiliarActivity.this)
+                        .setTitle("No se puede vincular")
+                        .setMessage(soyElCuidador
+                            ? otro.getNombre() + " también tiene una cuenta de"
+                                + " familiar. Un cuidador solo puede vincularse"
+                                + " con la cuenta de un adulto mayor."
+                            : otro.getNombre() + " también tiene una cuenta de"
+                                + " adulto mayor. Para que alguien siga tu"
+                                + " medicación, tiene que registrarse como"
+                                + " familiar.")
+                        .setPositiveButton("Entendido", null)
+                        .show();
+                    return;
+                }
+
                 VimedRepo.Cb<Void> alVincular = new VimedRepo.Cb<Void>() {
                     @Override public void onOk(Void v) {
                         etEmail.setText("");
