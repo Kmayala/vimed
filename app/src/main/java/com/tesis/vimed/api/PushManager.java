@@ -82,17 +82,19 @@ public final class PushManager {
         int idUsuario = new SessionManager(ctx).getSupabaseIdUsuario();
         if (idUsuario == -1 || token == null || token.isEmpty()) return;
 
+        java.util.Map<String, String> cuerpo = new java.util.HashMap<>();
+        cuerpo.put("p_token", token);
+
         SupabaseClient.getService()
-            .registrarDispositivo("resolution=merge-duplicates",
-                new Dispositivo(idUsuario, token))
-            .enqueue(new Callback<List<Dispositivo>>() {
-                @Override public void onResponse(Call<List<Dispositivo>> c,
-                                                 retrofit2.Response<List<Dispositivo>> r) {
+            .registrarDispositivoRpc(cuerpo)
+            .enqueue(new Callback<Void>() {
+                @Override public void onResponse(Call<Void> c,
+                                                 retrofit2.Response<Void> r) {
                     if (!r.isSuccessful()) {
                         Log.w(TAG, "No se pudo registrar el dispositivo: " + r.code());
                     }
                 }
-                @Override public void onFailure(Call<List<Dispositivo>> c, Throwable t) {
+                @Override public void onFailure(Call<Void> c, Throwable t) {
                     Log.w(TAG, "Sin red al registrar el dispositivo", t);
                 }
             });

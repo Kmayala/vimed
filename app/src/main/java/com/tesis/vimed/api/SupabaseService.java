@@ -316,6 +316,19 @@ public interface SupabaseService {
         @Body Dispositivo nuevo
     );
 
+    /**
+     * Registra ESTE celular, reasignándolo si antes era de otra persona.
+     *
+     * Es una función y no el upsert de arriba porque la política de
+     * UPDATE de dispositivos mira la fila que ya está: si el token
+     * figuraba a nombre de otro, rechazaba el cambio y la persona
+     * quedaba sin aparatos, o sea sin push. La función corre como
+     * SECURITY DEFINER y saca el id de usuario de la sesión, así que
+     * nadie puede asignarse el aparato de un tercero.
+     */
+    @POST("rpc/registrar_dispositivo")
+    Call<Void> registrarDispositivoRpc(@Body java.util.Map<String, String> body);
+
     @DELETE("dispositivos")
     Call<Void> eliminarDispositivo(@Query("token") String tokenEq);
 
