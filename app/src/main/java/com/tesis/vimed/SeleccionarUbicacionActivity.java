@@ -23,6 +23,7 @@ import com.google.android.gms.maps.OnMapReadyCallback;
 import com.google.android.gms.maps.SupportMapFragment;
 import com.google.android.gms.maps.model.LatLng;
 import com.google.android.material.textfield.TextInputEditText;
+import com.tesis.vimed.utils.TextoDeLugar;
 
 import java.io.IOException;
 import java.util.ArrayList;
@@ -228,28 +229,76 @@ public class SeleccionarUbicacionActivity extends AppCompatActivity
         });
     }
 
-    /** Arma una línea legible con lo que el Geocoder haya traído. */
+    /**
+     * Arma una línea legible con lo que el Geocoder haya traído.
+     *
+     * POR QUÉ NO ALCANZA CON getAddressLine(). En buena parte del país las
+     * calles no tienen nombre cargado, y cuando Google no tiene una
+     * dirección que dar contesta con un Plus Code: "HGRR+GV4, Capiatá,
+     * 110235, Paraguay". Para quien lo lee eso no es un lugar, es ruido
+     * —y es justo el texto que después aparece en el recordatorio de la
+     * cita—. Así que se tira el código y se arma la línea con lo que
+     * quede: ciudad, departamento, país. Decir "Capiatá, Paraguay" es
+     * poco, pero es verdad y se entiende; "HGRR+GV4" no es ninguna de las
+     * dos cosas.
+     *
+     * El código postal se saca por el mismo motivo: nadie reconoce un
+     * consultorio por el número 110235.
+     */
     private String textoDe(Address a) {
-        if (a.getMaxAddressLineIndex() >= 0) {
-            StringBuilder sb = new StringBuilder();
-            for (int i = 0; i <= a.getMaxAddressLineIndex(); i++) {
-                if (sb.length() > 0) sb.append(", ");
-                sb.append(a.getAddressLine(i));
-            }
-            return sb.toString();
+        String nombre = TextoDeLugar.esNombre(a.getFeatureName()) ? a.getFeatureName().trim() : "";
+        String resto  = lineaLimpia(a);
+
+        // Si el nombre propio ya está adentro de la dirección, no se repite.
+        if (!nombre.isEmpty() && !TextoDeLugar.plano(resto).contains(TextoDeLugar.plano(nombre))) {
+            return resto.isEmpty() ? nombre : nombre + ", " + resto;
         }
-        // Sin línea armada, se junta lo que haya suelto.
+        return resto.isEmpty() ? nombre : resto;
+    }
+
+    /** La dirección del Geocoder, parte por parte, sin Plus Code ni código postal. */
+    private String lineaLimpia(Address a) {
+        List<String> partes = new ArrayList<>();
+        String cp = a.getPostalCode() != null ? a.getPostalCode().trim() : "";
+
+        for (int i = 0; i <= a.getMaxAddressLineIndex(); i++) {
+            String linea = a.getAddressLine(i);
+            if (linea == null) continue;
+
+            for (String cruda : linea.split(",")) {
+                String parte = TextoDeLugar.sinPlusCode(cruda);
+                if (!cp.isEmpty()) parte = parte.replace(cp, "").trim();
+                sumar(partes, parte);
+            }
+        }
+
+        // Si de todo eso no quedó nada aprovechable, se junta lo suelto.
+        if (partes.isEmpty()) {
+            sumar(partes, a.getThoroughfare());
+            sumar(partes, a.getSubLocality());
+            sumar(partes, a.getLocality());
+            sumar(partes, a.getAdminArea());
+            sumar(partes, a.getCountryName());
+        }
+
         StringBuilder sb = new StringBuilder();
-        if (a.getFeatureName() != null)  sb.append(a.getFeatureName());
-        if (a.getThoroughfare() != null) agregar(sb, a.getThoroughfare());
-        if (a.getLocality() != null)     agregar(sb, a.getLocality());
-        if (a.getCountryName() != null)  agregar(sb, a.getCountryName());
+        for (String parte : partes) {
+            if (sb.length() > 0) sb.append(", ");
+            sb.append(parte);
+        }
         return sb.toString();
     }
 
-    private void agregar(StringBuilder sb, String parte) {
-        if (sb.length() > 0) sb.append(", ");
-        sb.append(parte);
+    /** Agrega la parte si dice algo y si no está ya (el Geocoder repite). */
+    private void sumar(List<String> partes, String parte) {
+        if (parte == null) return;
+        String limpia = parte.trim();
+        if (limpia.isEmpty() || TextoDeLugar.esPlusCode(limpia)) return;
+
+        for (String ya : partes) {
+            if (TextoDeLugar.plano(ya).equals(TextoDeLugar.plano(limpia))) return;
+        }
+        partes.add(limpia);
     }
 
     // ═══ Búsqueda por nombre ═══════════════════════════════════
@@ -323,9 +372,28 @@ public class SeleccionarUbicacionActivity extends AppCompatActivity
         panelResultados.setVisibility(View.GONE);
         lat = lugar.getLatitude();
         lng = lugar.getLongitude();
-        direccion = textoDe(lugar);
+        direccion = conLoQueBusco(textoDe(lugar));
         tvDireccion.setText(direccion);
         moverMapaA(lat, lng);
+    }
+
+    /**
+     * Lo que la persona escribió para encontrar el lugar vale más que lo
+     * que contesta el Geocoder: si buscó "Hospital Distrital de Capiatá",
+     * ESE es el nombre del lugar, y la dirección queda atrás como detalle.
+     * Google conoce el hospital —por eso lo encontró—, pero al devolver la
+     * ficha muchas veces manda solo la ubicación, no el nombre.
+     *
+     * Si el nombre ya está en la dirección no se repite, comparando sin
+     * tildes ni mayúsculas: buscar "capiata" no tiene que terminar en
+     * "capiata, Capiatá, Paraguay".
+     */
+    private String conLoQueBusco(String delGeocoder) {
+        String q = etBuscar.getText() != null ? etBuscar.getText().toString().trim() : "";
+        if (q.isEmpty()) return delGeocoder;
+        if (delGeocoder.isEmpty()) return q;
+        if (TextoDeLugar.plano(delGeocoder).contains(TextoDeLugar.plano(q))) return delGeocoder;
+        return q + ", " + delGeocoder;
     }
 
     private void esconderTeclado() {
