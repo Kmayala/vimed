@@ -4,6 +4,7 @@ import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
+import android.util.Log;
 
 import androidx.core.app.NotificationCompat;
 
@@ -12,6 +13,8 @@ import com.google.firebase.messaging.RemoteMessage;
 import com.tesis.vimed.CuidadorActivity;
 import com.tesis.vimed.R;
 import com.tesis.vimed.api.PushManager;
+import com.tesis.vimed.models.Horario;
+import com.tesis.vimed.models.Medicamento;
 
 import java.util.Map;
 
@@ -26,6 +29,7 @@ import java.util.Map;
 public class VimedFcmService extends FirebaseMessagingService {
 
     /** Notificaciones del panel de cuidador (distintas de la alarma del adulto). */
+    private static final String TAG = "VimedFcm";
     private static final int ID_BASE = 900_000;
 
     /**
@@ -53,6 +57,15 @@ public class VimedFcmService extends FirebaseMessagingService {
         // principal— para que el trabajo termine antes de que el sistema
         // pueda dar por cerrado el servicio.
         if ("sync".equals(datos.get("tipo"))) {
+            // PRIMERO con lo que vino en el propio aviso. El telefono se
+            // despierta dormido y Android le corta la red a las apps en
+            // segundo plano: si dependieramos de preguntarle al servidor,
+            // la consulta volveria vacia y no se agendaria nada. Esto no
+            // necesita red.
+            agendarConLoQueVino(datos);
+
+            // Y despues, si hay red, la puesta al dia completa: levanta
+            // tambien lo que no venia en el aviso.
             AlarmaSync.sincronizarAhora(this);
             return;
         }
@@ -70,6 +83,47 @@ public class VimedFcmService extends FirebaseMessagingService {
 
         mostrar(titulo != null ? titulo : "Vimed",
                 mensaje != null ? mensaje : "");
+    }
+
+    /**
+     * Agenda la alarma con los datos que viajaron dentro del push.
+     *
+     * El servidor los relee de la base antes de mandarlos, asi que no son
+     * datos que el cuidador pueda inventar.
+     */
+    private void agendarConLoQueVino(Map<String, String> datos) {
+        String medJson = datos.get("med");
+        String horJson = datos.get("horarios");
+        if (medJson == null || horJson == null) return;
+
+        try {
+            // Mismo criterio de nombres que usa el resto de la app:
+            // hora_inicio en el JSON es horaInicio en el modelo.
+            com.google.gson.Gson gson = new com.google.gson.GsonBuilder()
+                .setFieldNamingPolicy(
+                    com.google.gson.FieldNamingPolicy.LOWER_CASE_WITH_UNDERSCORES)
+                .create();
+
+            Medicamento med = gson.fromJson(medJson, Medicamento.class);
+            if (med == null || med.getId() <= 0) return;
+
+            // La alarma lee de acá el nombre, la dosis y el stock cuando
+            // suena sin conexión.
+            MedCache.guardar(this, med);
+
+            Horario[] horarios = gson.fromJson(horJson, Horario[].class);
+            if (horarios == null) return;
+
+            for (Horario h : horarios) {
+                if (h == null || h.getHoraInicio() == null) continue;
+                NotificationHelper.programarAlarmas(this,
+                    med.getId(), h.getId(), h.getHoraInicio(),
+                    h.getIntervaloHoras(), h.getDiasSemana());
+            }
+        } catch (Exception e) {
+            // Un aviso mal formado no puede tumbar el servicio de push.
+            Log.w(TAG, "No se pudo agendar con los datos del aviso: " + e.getMessage());
+        }
     }
 
     private void mostrar(String titulo, String mensaje) {

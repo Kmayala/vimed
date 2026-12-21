@@ -171,6 +171,15 @@ public final class PushManager {
      * acota el envio, nunca lo amplia.
      */
     public static void despertarAlAdulto(Context ctx, int idAdulto) {
+        despertarAlAdulto(ctx, idAdulto, 0);
+    }
+
+    /**
+     * @param idMedicamento el que se acaba de cargar, para que viaje dentro
+     *        del aviso y el otro telefono agende sin tocar la red. 0 si no
+     *        aplica: ahi el aviso solo pide una puesta al dia.
+     */
+    public static void despertarAlAdulto(Context ctx, int idAdulto, int idMedicamento) {
         final Context appCtx = ctx.getApplicationContext();
 
         POOL.execute(() -> {
@@ -180,7 +189,10 @@ public final class PushManager {
             String base = BuildConfig.SUPABASE_URL;
             if (base.endsWith("/")) base = base.substring(0, base.length() - 1);
 
-            String cuerpo = "{\"id_adulto\":" + idAdulto + "}";
+            String cuerpo = idMedicamento > 0
+                ? "{\"id_adulto\":" + idAdulto
+                    + ",\"id_medicamento\":" + idMedicamento + "}"
+                : "{\"id_adulto\":" + idAdulto + "}";
 
             Request req = new Request.Builder()
                 .url(base + "/functions/v1/" + EDGE_FUNCTION_ADULTO)

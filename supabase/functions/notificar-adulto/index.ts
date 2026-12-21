@@ -89,6 +89,39 @@ Deno.serve(async (req) => {
       idsAdultos = [pedido];
     }
 
+    // ── 3bis. El medicamento viaja CON el aviso ───────────────
+    //
+    // Sin esto, el telefono despertaba y le preguntaba al servidor que
+    // tenia que agendar. Pero despierta dormido: Android le corta la red
+    // a las apps en segundo plano, la consulta volvia vacia y no agendaba
+    // nada. El aviso llega, y no sirve de nada.
+    //
+    // Mandandole los datos adentro, el telefono agenda la alarma sin
+    // tocar la red. Es la misma idea de la cache local que ya usa la app
+    // para que la alarma suene sin conexion.
+    //
+    // Se releen de la base y no se toman del cuerpo del pedido: asi el
+    // cuidador no puede inventar un medicamento ajeno.
+    const extra: Record<string, string> = {};
+    if (body.id_medicamento != null) {
+      const { data: med } = await admin
+        .from("medicamentos")
+        .select("*")
+        .eq("id_medicamento", Number(body.id_medicamento))
+        .maybeSingle();
+
+      // Solo si es de uno de los adultos que lo aceptaron.
+      if (med && idsAdultos.includes(med.id_usuario)) {
+        const { data: horarios } = await admin
+          .from("horarios")
+          .select("*")
+          .eq("id_medicamento", med.id_medicamento);
+
+        extra.med = JSON.stringify(med);
+        extra.horarios = JSON.stringify(horarios ?? []);
+      }
+    }
+
     // ── 4. Sus celulares ──────────────────────────────────────
     const { data: dispositivos } = await admin
       .from("dispositivos")
@@ -105,7 +138,9 @@ Deno.serve(async (req) => {
     const accessToken = await obtenerAccessToken(cuenta);
 
     const resultados = await Promise.all(
-      tokens.map((token) => enviarSync(cuenta.project_id, accessToken, token)),
+      tokens.map((token) =>
+        enviarSync(cuenta.project_id, accessToken, token, extra)
+      ),
     );
 
     const enviados = resultados.filter((r) => r.ok).length;
@@ -142,6 +177,7 @@ async function enviarSync(
   projectId: string,
   accessToken: string,
   token: string,
+  extra: Record<string, string> = {},
 ) {
   const url =
     `https://fcm.googleapis.com/v1/projects/${projectId}/messages:send`;
@@ -149,7 +185,7 @@ async function enviarSync(
   const payload = {
     message: {
       token,
-      data: { tipo: "sync" },
+      data: { tipo: "sync", ...extra },
       android: { priority: "HIGH" },
     },
   };

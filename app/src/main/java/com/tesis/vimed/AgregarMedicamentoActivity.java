@@ -1295,7 +1295,8 @@ public class AgregarMedicamentoActivity extends AppCompatActivity {
                             // adulto para que agende la alarma AHORA, en vez de
                             // esperar a la puesta al día o a que abra la app.
                             com.tesis.vimed.api.PushManager.despertarAlAdulto(
-                                AgregarMedicamentoActivity.this, idUsuarioDestino);
+                                AgregarMedicamentoActivity.this, idUsuarioDestino,
+                                creado.getId());
                         }
 
                         Toast.makeText(AgregarMedicamentoActivity.this,
