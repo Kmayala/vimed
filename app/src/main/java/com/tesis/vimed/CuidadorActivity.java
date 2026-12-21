@@ -119,6 +119,9 @@ public class CuidadorActivity extends AppCompatActivity {
         BottomNavigationView nav = findViewById(R.id.bottom_nav_cuidador);
         if (nav != null) nav.setSelectedItemId(R.id.nav_home);
 
+        // Si la cuenta fue bloqueada, acá se entera y sale.
+        com.tesis.vimed.utils.ControlDeAcceso.verificar(this);
+
         cargarVinculo();
     }
 

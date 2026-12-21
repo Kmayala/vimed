@@ -326,6 +326,11 @@ public interface SupabaseService {
      * SECURITY DEFINER y saca el id de usuario de la sesión, así que
      * nadie puede asignarse el aparato de un tercero.
      */
+    /** ¿Esta cuenta está bloqueada? Ver supabase/sql/05_bloquear_usuario.sql */
+    @POST("rpc/estado_de_mi_cuenta")
+    Call<List<com.tesis.vimed.models.EstadoCuenta>> estadoDeMiCuenta(
+        @Body java.util.Map<String, String> body);
+
     @POST("rpc/registrar_dispositivo")
     Call<Void> registrarDispositivoRpc(@Body java.util.Map<String, String> body);
 
