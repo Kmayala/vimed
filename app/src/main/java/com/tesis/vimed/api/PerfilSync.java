@@ -111,7 +111,7 @@ public final class PerfilSync {
     }
 
     /**
-     * Guarda el id y, de paso, el NOMBRE de verdad.
+     * Guarda el id y, de paso, el NOMBRE y el ROL de verdad.
      *
      * Cuando el celular no tiene la fila local —reinstalación, teléfono
      * nuevo, o cualquiera que se loguee por primera vez acá— el login arma
@@ -120,6 +120,13 @@ public final class PerfilSync {
      * karenayala1711". El nombre que la persona escribió al registrarse
      * está en public.usuarios, y esta consulta ya lo trae: se aprovecha
      * para corregirlo en vez de dejar el inventado.
+     *
+     * Al rol le pasaba exactamente lo mismo y no se había visto. La fila
+     * local nace con el rol vacío, así que al entrar en un celular donde esa
+     * cuenta nunca eligió rol la app volvía a preguntarlo, aunque en
+     * Supabase estuviera guardado desde el primer día. Y no era solo una
+     * molestia: si el adulto mayor se equivocaba y marcaba "familiar", su
+     * propio rol cambiaba en la nube y perdía el acceso a sus medicamentos.
      */
     private static void guardarId(Context ctx, Integer id,
                                   UsuarioSupabase perfil, Callback0 cb) {
@@ -127,8 +134,43 @@ public final class PerfilSync {
         SessionManager ses = new SessionManager(ctx);
 
         if (resuelto != -1) ses.saveSupabaseIdUsuario(resuelto);
-        if (perfil != null) ses.actualizarNombre(perfil.getNombre());
+        if (perfil != null) {
+            ses.actualizarNombre(perfil.getNombre());
+            conciliarRol(ctx, ses, perfil.getRol());
+        }
 
         if (cb != null) cb.onListo(resuelto);
+    }
+
+    /**
+     * Pone de acuerdo el rol del celular con el de la nube.
+     *
+     * Gana el de la nube, que es la fuente de verdad, pero SOLO si tiene
+     * algo. Si está vacío es al revés: significa que la persona eligió el
+     * rol en este celular y el aviso a Supabase no llegó —se manda sin
+     * esperar respuesta—, así que se reintenta ahora en vez de borrar lo
+     * único que había. Con cualquiera de los dos pisando al otro a ciegas
+     * se perdería un rol en algún camino.
+     */
+    private static void conciliarRol(Context ctx, SessionManager ses, String rolNube) {
+        String rolLocal = ses.getRol();
+        boolean hayNube  = rolNube  != null && !rolNube.isEmpty();
+        boolean hayLocal = rolLocal != null && !rolLocal.isEmpty();
+
+        if (hayNube) {
+            if (!rolNube.equals(rolLocal)) {
+                ses.saveRol(rolNube);
+                // También en SQLite: de ahí lo lee el próximo login, y sin
+                // esto volvía a arrancar vacío en cada entrada.
+                int idLocal = ses.getIdUsuario();
+                if (idLocal != -1) {
+                    new com.tesis.vimed.database.UsuarioDAO(
+                        com.tesis.vimed.database.DatabaseHelper.getInstance(ctx))
+                        .actualizarRol(idLocal, rolNube);
+                }
+            }
+        } else if (hayLocal) {
+            actualizarRol(ctx, rolLocal);
+        }
     }
 }
